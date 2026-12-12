@@ -27,6 +27,11 @@ namespace MoreMovies.Web.Controllers.Api
                 return BadRequest($"Invalid request for id {id}");
             }
             var details = await movieService.GetDetails(id);
+            if (details is null)
+            {
+                return NotFound();
+            }
+
             var result = details.ToApiModel();
 
             return Ok(result);
