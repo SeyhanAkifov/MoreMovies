@@ -9,6 +9,11 @@
         <h1 class="text-2xl font-bold">All Movies</h1>
     </div>
 
+    @if (ViewData["SearchError"] is string searchError)
+    {
+        <p class="text-red-400" role="alert">@searchError</p>
+    }
+
     @if (Model.Count > 0)
     {
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">

@@ -93,7 +93,7 @@ namespace MoreMovies.Web.Controllers
                 return BadRequest("Choose a rating from 1 to 5 stars.");
             }
 
-            if (!await movieService.RateMovie(rating, movieId))
+            if (!await movieService.RateMovie(rating, movieId, User.FindFirstValue(ClaimTypes.NameIdentifier)))
             {
                 return NotFound();
             }
@@ -361,7 +361,14 @@ namespace MoreMovies.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> SearchByYear(string year)
         {
-            var movies = await movieService.SearchMovieByYear(year);
+            if (!int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out var releaseYear) ||
+                releaseYear is < 1888 or > 9999)
+            {
+                ViewData["SearchError"] = "Enter a release year between 1888 and 9999.";
+                return View("All", new List<MovieViewModel>());
+            }
+
+            var movies = await movieService.SearchMovieByYear(releaseYear);
             var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return View("All", result);

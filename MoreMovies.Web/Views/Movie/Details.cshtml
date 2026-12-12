@@ -103,6 +103,7 @@
                     </div>
 
                     <form method="post" asp-controller="Movie" asp-action="RateMovie" class="movie-rating-form">
+                        <p class="text-sm text-gray-300">One rating per account. You can update your rating later.</p>
                         <input type="hidden" name="movieId" value="@Model.Id" />
                         <fieldset>
                             <legend>Choose your rating</legend>

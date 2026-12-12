@@ -155,7 +155,7 @@ namespace MoreMovies.Web.Tests
             Assert.Equal(HttpStatusCode.OK, asyncResult.StatusCode);
             using var summary = JsonDocument.Parse(await asyncResult.Content.ReadAsStringAsync());
             Assert.Equal(4, summary.RootElement.GetProperty("average").GetInt32());
-            Assert.Equal(2, summary.RootElement.GetProperty("count").GetInt32());
+            Assert.Equal(1, summary.RootElement.GetProperty("count").GetInt32());
 
             using var admin = await client.GetAsync("/Administration/Index");
             Assert.Equal(HttpStatusCode.Redirect, admin.StatusCode);

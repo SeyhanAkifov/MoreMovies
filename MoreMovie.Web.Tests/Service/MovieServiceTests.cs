@@ -1,4 +1,7 @@
 using MoreMovie.Web.Tests.Mocks;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using MoreMovies.Data;
 using MoreMovies.Models;
 using MoreMovies.Services;
 using System;
@@ -201,12 +204,43 @@ namespace MoreMovie.Web.Tests.Service
 
             data.SaveChanges();
             //Act
-            var result = await movieService.SearchMovieByYear("1983");
+            var result = await movieService.SearchMovieByYear(1983);
 
             //Assert
             Assert.Equal(1, result.Count);
 
 
+        }
+        [Fact]
+        public async Task RatingCanBeChangedWithoutCountingAnotherVote()
+        {
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .Options;
+            await using var data = new ApplicationDbContext(options);
+            data.Users.AddRange(
+                new IdentityUser { Id = "user-1", UserName = "user-1" },
+                new IdentityUser { Id = "user-2", UserName = "user-2" });
+            var movie = new Movie
+            {
+                Creator = "owner",
+                Title = "Rating test",
+                Description = "Rating test movie",
+                HomePage = "https://example.invalid",
+                ImageUrl = "https://example.invalid/poster.jpg",
+                ReleaseDate = new DateTime(2026, 1, 1)
+            };
+            data.Movies.Add(movie);
+            await data.SaveChangesAsync();
+
+            var service = new MovieService(data);
+            Assert.True(await service.RateMovie(5, movie.Id, "user-1"));
+            Assert.True(await service.RateMovie(2, movie.Id, "user-1"));
+            Assert.True(await service.RateMovie(4, movie.Id, "user-2"));
+
+            Assert.Equal(6, movie.Rating);
+            Assert.Equal(2, movie.RatingCount);
+            Assert.Equal(2, await data.MovieRatings.CountAsync());
         }
     }
 }

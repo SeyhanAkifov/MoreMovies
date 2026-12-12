@@ -25,6 +25,8 @@ namespace MoreMovie.Web.Tests.Integration
 
             Assert.Contains("CREATE TABLE [Movies]", upgrade);
             Assert.Contains("DROP TABLE [Movies]", rollback);
+            Assert.Contains("CREATE TABLE [MovieRatings]", upgrade);
+            Assert.Contains("DROP TABLE [MovieRatings]", rollback);
             Assert.False(db.Database.HasPendingModelChanges());
         }
     }

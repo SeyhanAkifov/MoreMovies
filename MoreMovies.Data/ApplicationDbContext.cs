@@ -48,11 +48,19 @@ namespace MoreMovies.Data
         public DbSet<CinemaPojection> CinemaPojections { get; set; }
         public DbSet<Cinema> Cinemas { get; set; }
         public DbSet<ScreeningSeatHold> ScreeningSeatHolds { get; set; }
+        public DbSet<MovieRating> MovieRatings { get; set; }
 
         /// <summary>Lock a screening for writes until the caller's SQL Server transaction ends.</summary>
         public Task<CinemaPojection> LockScreeningAsync(int screeningId) =>
             CinemaPojections
                 .FromSql($"SELECT * FROM [dbo].[CinemaPojections] WITH (UPDLOCK) WHERE [Id] = {screeningId}")
+                .AsNoTracking()
+                .SingleOrDefaultAsync();
+
+        /// <summary>Lock a movie row while its aggregate rating is updated.</summary>
+        public Task<Movie> LockMovieAsync(int movieId) =>
+            Movies
+                .FromSql($"SELECT * FROM [dbo].[Movies] WITH (UPDLOCK) WHERE [Id] = {movieId}")
                 .AsNoTracking()
                 .SingleOrDefaultAsync();
 
@@ -67,6 +75,16 @@ namespace MoreMovies.Data
                 hold.Property(seat => seat.UserId).IsRequired().HasMaxLength(450);
                 hold.HasOne<CinemaPojection>().WithMany()
                     .HasForeignKey(seat => seat.ScreeningId);
+            });
+
+            modelBuilder.Entity<MovieRating>(rating =>
+            {
+                rating.HasKey(item => new { item.MovieId, item.UserId });
+                rating.Property(item => item.UserId).IsRequired().HasMaxLength(450);
+                rating.HasOne<Movie>().WithMany(movie => movie.UserRatings)
+                    .HasForeignKey(item => item.MovieId);
+                rating.HasOne<IdentityUser>().WithMany()
+                    .HasForeignKey(item => item.UserId);
             });
 
             modelBuilder.Entity<Movie>()
