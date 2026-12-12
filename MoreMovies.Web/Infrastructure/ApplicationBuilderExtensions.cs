@@ -22,7 +22,8 @@ namespace MoreMovies.Web.Infrastructure
         // Runs schema migrations for every environment, but only seeds demo
         // content/accounts (Movies/News/ComingSoon/Admin1/User1) in Development,
         // so a fresh production database never ships with well-known credentials.
-        public static async Task PrepareDatabaseAsync(this IApplicationBuilder app, IWebHostEnvironment env)
+        public static async Task PrepareDatabaseAsync(
+            this IApplicationBuilder app, IWebHostEnvironment env, bool migrateRelationalDatabase = true)
         {
             using var scopedServices = app.ApplicationServices.CreateScope();
             var services = scopedServices.ServiceProvider;
@@ -34,7 +35,16 @@ namespace MoreMovies.Web.Infrastructure
 
             if (db.Database.IsRelational())
             {
-                await db.Database.MigrateAsync();
+                if (string.IsNullOrWhiteSpace(db.Database.GetConnectionString()))
+                {
+                    throw new InvalidOperationException(
+                        "Set ConnectionStrings:DefaultConnection before starting MoreMovies.");
+                }
+
+                if (migrateRelationalDatabase)
+                {
+                    await db.Database.MigrateAsync();
+                }
             }
             else
             {
