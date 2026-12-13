@@ -42,6 +42,7 @@ namespace MoreMovies.Web.Tests
         [InlineData("/Movie/Add")]
         [InlineData("/Movie/AddComment")]
         [InlineData("/Movie/All")]
+        [InlineData("/Movie/AllNewest")]
         [InlineData("/Movie/AllTopCommented")]
         [InlineData("/Movie/AllTopLiked")]
         [InlineData("/ComingSoon/All")]
@@ -58,6 +59,20 @@ namespace MoreMovies.Web.Tests
             response.EnsureSuccessStatusCode(); // Status Code 200-299
             Assert.Equal("text/html; charset=utf-8",
                 response.Content.Headers.ContentType.ToString());
+        }
+
+        [Theory]
+        [InlineData("/Movie/AllNewest", "Newest Movies")]
+        [InlineData("/Movie/AllTopLiked", "Most Liked Movies")]
+        public async Task MovieListPagesShowTheirMatchingHeadings(string url, string expectedHeading)
+        {
+            using var client = _factory.CreateClient();
+
+            using var response = await client.GetAsync(url);
+            response.EnsureSuccessStatusCode();
+
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains(expectedHeading, html);
         }
 
         [Fact]
