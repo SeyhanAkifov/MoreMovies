@@ -522,7 +522,7 @@ namespace MoreMovie.Web.Tests.Controller
 
             var movie = data.Movies.Find(1);
 
-            Assert.Equal(1, movie.Comments.Count);
+            Assert.Single(movie.Comments);
         }
 
         [Fact]

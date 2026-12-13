@@ -176,7 +176,7 @@ namespace MoreMovie.Web.Tests.Service
             var result = await movieService.SearchMovieByGenre("Action");
 
             //Assert
-            Assert.Equal(1, result.Count);
+            Assert.Single(result);
 
         }
 
@@ -207,7 +207,7 @@ namespace MoreMovie.Web.Tests.Service
             var result = await movieService.SearchMovieByYear(1983);
 
             //Assert
-            Assert.Equal(1, result.Count);
+            Assert.Single(result);
 
 
         }
