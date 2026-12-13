@@ -1,0 +1,14 @@
+@{
+    ViewData["Title"] = "Become a Manager";
+}
+
+<div class="max-w-xl mx-auto bg-gray-800 rounded-lg shadow-lg p-6 md:p-8">
+    <h1 class="text-2xl font-bold text-red-500 mb-2">Become a Manager</h1>
+    <p class="text-gray-300 mb-6">Managers can register a cinema and add its screenings.</p>
+
+    <form asp-controller="User" asp-action="Become" method="post">
+        <button type="submit" class="cinema-button py-2 px-4 rounded transition duration-200">
+            Become a manager
+        </button>
+    </form>
+</div>

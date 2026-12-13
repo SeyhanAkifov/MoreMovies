@@ -401,7 +401,7 @@ namespace MoreMovies.Web.Controllers
             var movies = await movieService.GetTopCommentedMovie();
             var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
-            return this.View(result);
+            return this.View("AllTopCommented", result);
         }
 
         [HttpGet]
@@ -421,7 +421,7 @@ namespace MoreMovies.Web.Controllers
             var movies = await movieService.GetTopLikedMovie();
             var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
-            return this.View(result);
+            return this.View("AllTopLiked", result);
         }
 
         [HttpGet]
