@@ -35,6 +35,10 @@ namespace MoreMovies.Services
         public async Task Delete(int id)
         {
             var news = await this.db.News.FindAsync(id);
+            if (news is null)
+            {
+                return;
+            }
 
             this.db.News.Remove(news);
 
@@ -64,10 +68,7 @@ namespace MoreMovies.Services
         public async Task<NewsOutputDto> GetNewsWithId(int id)
         {
             var news = await this.db.News.FindAsync(id);
-
-            var result = GetNewsOutputDto(news);
-
-            return result;
+            return news is null ? null : GetNewsOutputDto(news);
         }
 
         private static NewsOutputDto GetNewsOutputDto(News news)

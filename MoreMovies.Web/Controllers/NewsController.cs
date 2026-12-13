@@ -62,6 +62,11 @@ namespace MoreMovies.Web.Controllers
         public async Task<IActionResult> Details(int id)
         {
             var news = await this.newsService.GetNewsWithId(id);
+            if (news is null)
+            {
+                return NotFound();
+            }
+
             var newsResult = news.ToViewModel();
 
             return this.View(newsResult);

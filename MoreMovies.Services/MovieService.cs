@@ -59,6 +59,10 @@ namespace MoreMovies.Services
         public async Task DeleteMovie(int id)
         {
             var movie = await this.db.Movies.FindAsync(id);
+            if (movie is null)
+            {
+                return;
+            }
 
             db.Movies.Remove(movie);
 
@@ -68,6 +72,10 @@ namespace MoreMovies.Services
         public async Task EditMovieWithId(int id, EditMovieInputModel model)
         {
             var movie = await this.db.Movies.FindAsync(id);
+            if (movie is null)
+            {
+                return;
+            }
 
             movie.Title = model.Title;
             movie.HomePage = model.HomePage;
@@ -80,6 +88,10 @@ namespace MoreMovies.Services
         public async Task LikeMovie(int id, string userId)
         {
             var movie = await db.Movies.FindAsync(id);
+            if (movie is null)
+            {
+                return;
+            }
             
             movie.Likes++;
 
@@ -91,11 +103,18 @@ namespace MoreMovies.Services
         public async Task DisLikeMovie(int id, string userId)
         {
             var movie = await db.Movies.FindAsync(id);
-
-            movie.Likes--;
+            if (movie is null)
+            {
+                return;
+            }
 
             var usermovie = await db.UserMovies.FirstOrDefaultAsync(x => x.MovieId == movie.Id && x.UserId == userId);
+            if (usermovie is null)
+            {
+                return;
+            }
 
+            movie.Likes--;
             this.db.UserMovies.Remove(usermovie);
 
             await db.SaveChangesAsync();
