@@ -1,5 +1,6 @@
-﻿using AutoMapper;
+using MoreMovies.Web.MappingConfiguration;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using MoreMovies.Services.Dto.Input;
@@ -9,7 +10,9 @@ using MoreMovies.Web.Hubs;
 using MoreMovies.Web.Models;
 using MoreMovies.Web.Models.Movie;
 using System.Collections.Generic;
+using System;
 using System.Linq;
+using System.Globalization;
 using System.Security.Claims;
 using System.Threading.Tasks;
 
@@ -24,12 +27,10 @@ namespace MoreMovies.Web.Controllers
         private readonly IGenreService genreService;
         private readonly ICountryService countryService;
         private readonly IHubContext<MovieHub> movieHub;
-        private readonly IMapper mapper;
 
 
         public MovieController(
             IMovieService movieService,
-            IMapper mapper,
             ICommentService commentService,
             IActorService actorService,
             ILanguageService languageService,
@@ -38,7 +39,6 @@ namespace MoreMovies.Web.Controllers
             IHubContext<MovieHub> movieHub)
         {
             this.movieService = movieService;
-            this.mapper = mapper;
             this.commentService = commentService;
             this.actorService = actorService;
             this.languageService = languageService;
@@ -61,11 +61,16 @@ namespace MoreMovies.Web.Controllers
             if (id != 0)
             {
                 var movie = await movieService.GetMovieWithId(id);
+                if (movie is null)
+                {
+                    return NotFound();
+                }
+
                 var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
                 movie.IsUserLiked = movieService.IsUserLiked(id, userId);
 
-                var result = mapper.Map<MovieDetailOutputDto, MovieDetailsViewModel>(movie);
+                var result = movie.ToViewModel();
 
                 result.Comments = this.commentService.GetMovieComments(result.Id);
 
@@ -80,9 +85,34 @@ namespace MoreMovies.Web.Controllers
         }
 
         [Authorize]
+        [HttpPost]
         public async Task<IActionResult> RateMovie(int rating, int movieId)
         {
-            await movieService.Ratemovie(rating, movieId);
+            if (!ModelState.IsValid || rating is < 1 or > 5)
+            {
+                return BadRequest("Choose a rating from 1 to 5 stars.");
+            }
+
+            if (!await movieService.RateMovie(rating, movieId, User.FindFirstValue(ClaimTypes.NameIdentifier)))
+            {
+                return NotFound();
+            }
+
+            if (Request?.GetTypedHeaders().Accept?.Any(type =>
+                string.Equals(type.MediaType.Value, "application/json", StringComparison.OrdinalIgnoreCase)) == true)
+            {
+                var movie = await movieService.GetMovieWithId(movieId);
+                if (movie is null)
+                {
+                    return NotFound();
+                }
+
+                return Json(new
+                {
+                    average = Math.Round((double)movie.Rating / movie.RatingCount),
+                    count = movie.RatingCount
+                });
+            }
 
             return RedirectToAction("Details", "Movie", new { Id = movieId });
         }
@@ -125,6 +155,13 @@ namespace MoreMovies.Web.Controllers
                 this.ModelState.AddModelError(nameof(model.Genre), "Genre does not exist");
             }
 
+            if (!string.IsNullOrWhiteSpace(model.ReleaseDate) &&
+                !DateTime.TryParseExact(model.ReleaseDate, AddMovieInputModel.ReleaseDateFormat,
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            {
+                ModelState.AddModelError(nameof(model.ReleaseDate), "Enter a valid release date in DD/MM/YYYY format.");
+            }
+
             if (!ModelState.IsValid)
             {
                 model.Languages = languages;
@@ -133,6 +170,8 @@ namespace MoreMovies.Web.Controllers
 
                 return View("Add", model);
             }
+
+            model.Creator = User.FindFirstValue(ClaimTypes.Email);
 
             await movieService.AddMovie(model);
 
@@ -145,13 +184,18 @@ namespace MoreMovies.Web.Controllers
         {
 
             var movie = await movieService.GetMovieWithId(id);
+            if (movie is null)
+            {
+                return NotFound();
+            }
+
             var userEmail = User.FindFirstValue(ClaimTypes.Email);
             if (userEmail != movie.Creator)
             {
                 return RedirectToAction("Index", "Home");
             };
             
-            var result = mapper.Map<MovieDetailOutputDto, EditMovieInputModel>(movie);
+            var result = movie.ToEditModel();
 
             return this.View(result);
         }
@@ -160,6 +204,13 @@ namespace MoreMovies.Web.Controllers
         [HttpPost]
         public async Task<IActionResult> EditMovie(int id, EditMovieInputModel model)
         {
+            var movie = await movieService.GetMovieWithId(id);
+            var userEmail = User.FindFirstValue(ClaimTypes.Email);
+            if (movie == null || userEmail != movie.Creator)
+            {
+                return RedirectToAction("Index", "Home");
+            }
+
             if (!ModelState.IsValid)
             {
                 return View("Edit", model);
@@ -176,7 +227,7 @@ namespace MoreMovies.Web.Controllers
         {
             var userName = User.FindFirstValue(ClaimTypes.Email);
             var movies = await movieService.GetAllMyMovie(userName);
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return View(result);
         }
@@ -187,22 +238,30 @@ namespace MoreMovies.Web.Controllers
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             var movies = await movieService.GetAllMyLiked(userId);
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return View(result);
         }
 
         [Authorize]
-        
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
+            var movie = await movieService.GetMovieWithId(id);
+            var userEmail = User.FindFirstValue(ClaimTypes.Email);
+            if (movie == null || userEmail != movie.Creator)
+            {
+                return RedirectToAction("Index", "Home");
+            }
+
             await movieService.DeleteMovie(id);
 
             return RedirectToAction("Index", "Home");
         }
 
         [Authorize]
-        [HttpGet]
+        [HttpPost]
         public async Task<IActionResult> Like(int id)
         {
             var userId = this.User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -216,7 +275,7 @@ namespace MoreMovies.Web.Controllers
         }
 
         [Authorize]
-        [HttpGet]
+        [HttpPost]
         public async Task<IActionResult> DisLike(int id)
         {
             var userId = this.User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -229,33 +288,51 @@ namespace MoreMovies.Web.Controllers
             return RedirectToAction("Details", "Movie", new { id });
         }
 
+
         [Authorize]
         [HttpPost]
         public async Task<IActionResult> AddComment(int id, AddCommentInputModel model)
         {
+            var movie = await movieService.GetMovieWithId(id);
+            if (movie == null)
+            {
+                return RedirectToAction("Index", "Home");
+            }
+
+            model.MovieId = id;
+
             if (!ModelState.IsValid)
             {
+                ViewBag.MovieTitle = movie.Title;
                 return View(model);
             }
 
-            var userEmail = User.FindFirstValue(ClaimTypes.Email);
-            model.UserId = userEmail;
-            
-            await movieService.AddComment(model);
-            var movie = await movieService.GetMovieWithId(model.MovieId);
+            model.UserId = User.FindFirstValue(ClaimTypes.Email);
+
+            await commentService.AddComment(model);
             await this.movieHub.Clients.All.SendAsync("NewMessage", model.UserId, movie.Title);
 
-            return RedirectToAction("Details", "Movie", new { id = model.MovieId });
+            return RedirectToAction("Details", "Movie", new { id });
         }
 
         [Authorize]
         [HttpGet]
-        public IActionResult AddComment(int id)
+        public async Task<IActionResult> AddComment(int id)
         {
-            var s = new AddCommentInputModel();
-                s.MovieId = id;
-         
-            return View(s);
+            var movie = await movieService.GetMovieWithId(id);
+            if (movie == null)
+            {
+                return RedirectToAction("Index", "Home");
+            }
+
+            ViewBag.MovieTitle = movie.Title;
+
+            var model = new AddCommentInputModel
+            {
+                MovieId = id,
+                UserId = this.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            };
+            return View(model);
         }
 
         [HttpGet]
@@ -267,7 +344,7 @@ namespace MoreMovies.Web.Controllers
             }
 
             var movies = await movieService.SearchMovie(name);
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return View("All", result);
         }
@@ -276,7 +353,7 @@ namespace MoreMovies.Web.Controllers
         public async Task<IActionResult> SearchByGenre(string genre)
         {
             var movies = await movieService.SearchMovieByGenre(genre);
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return View("All", result);
         }
@@ -284,8 +361,15 @@ namespace MoreMovies.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> SearchByYear(string year)
         {
-            var movies = await movieService.SearchMovieByYear(year);
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            if (!int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out var releaseYear) ||
+                releaseYear is < 1888 or > 9999)
+            {
+                ViewData["SearchError"] = "Enter a release year between 1888 and 9999.";
+                return View("All", new List<MovieViewModel>());
+            }
+
+            var movies = await movieService.SearchMovieByYear(releaseYear);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return View("All", result);
         }
@@ -295,7 +379,7 @@ namespace MoreMovies.Web.Controllers
         {
 
             var movies = await movieService.GetAllMovie();
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return this.View(result);
         }
@@ -305,9 +389,9 @@ namespace MoreMovies.Web.Controllers
         {
 
             var movies = await movieService.GetNewestAddedAllMovie();
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
-            return this.View(result);
+            return this.View("AllNewest", result);
         }
 
         [HttpGet]
@@ -315,9 +399,9 @@ namespace MoreMovies.Web.Controllers
         {
 
             var movies = await movieService.GetTopCommentedMovie();
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
-            return this.View(result);
+            return this.View("AllTopCommented", result);
         }
 
         [HttpGet]
@@ -325,7 +409,7 @@ namespace MoreMovies.Web.Controllers
         {
 
             var movies = await movieService.GetTopCommentedAllMovie();
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return this.View(result);
         }
@@ -335,16 +419,16 @@ namespace MoreMovies.Web.Controllers
         {
 
             var movies = await movieService.GetTopLikedMovie();
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
-            return this.View(result);
+            return this.View("AllTopLiked", result);
         }
 
         [HttpGet]
         public async Task<IActionResult> AllTopLiked()
         {
             var movies = await movieService.GetTopLikedAllMovie();
-            var result = mapper.Map<ICollection<MovieOutputDto>, ICollection<MovieViewModel>>(movies);
+            var result = (movies ?? System.Array.Empty<MovieOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return this.View(result);
         }

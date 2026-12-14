@@ -15,13 +15,11 @@ namespace MoreMovies.Services.Interfaces
 
         public Task<ICollection<MovieOutputDto>> SearchMovieByGenre(string genre);
 
-        public Task<ICollection<MovieOutputDto>> SearchMovieByYear(string year);
+        public Task<ICollection<MovieOutputDto>> SearchMovieByYear(int year);
 
         public Task LikeMovie(int id, string userId);
 
         public Task DisLikeMovie(int id, string userId);
-
-        public Task AddComment(AddCommentInputModel model);
 
         public Task EditMovieWithId(int id, EditMovieInputModel model);
 
@@ -45,7 +43,7 @@ namespace MoreMovies.Services.Interfaces
 
         public Task<ICollection<MovieOutputDto>> GetNewestAddedAllMovie();
 
-        public Task Ratemovie(int rating, int movieId);
+        public Task<bool> RateMovie(int rating, int movieId, string userId);
 
         public Task<DetailsOutputDto> GetDetails(int id);
 

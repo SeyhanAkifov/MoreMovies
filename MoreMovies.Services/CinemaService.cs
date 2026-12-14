@@ -1,4 +1,5 @@
-﻿using MoreMovies.Data;
+using Microsoft.EntityFrameworkCore;
+using MoreMovies.Data;
 using MoreMovies.Models;
 using MoreMovies.Services.Dto.Input;
 using MoreMovies.Services.Dto.Output;
@@ -13,18 +14,23 @@ namespace MoreMovies.Services
 {
     public class CinemaService : ICinemaService
     {
+
         private readonly ApplicationDbContext db;
         private readonly IUserService userService;
+        private readonly TimeProvider clock;
 
-        public CinemaService(ApplicationDbContext db, IUserService userService)
+
+        /// <summary>Initialize cinema services and the cancellation clock.</summary>
+        public CinemaService(ApplicationDbContext db, IUserService userService, TimeProvider clock)
         {
             this.db = db;
             this.userService = userService;
+            this.clock = clock;
         }
 
-        public  List<string> GetCinema(string userName)
+        public List<string> GetCinema(string userName)
         {
-            return  this.db.Cinemas.Where(x => x.User.Email == userName).Select(x => x.Name).ToList();
+            return this.db.Cinemas.Where(x => x.User.Email == userName).Select(x => x.Name).ToList();
         }
 
         public async Task AddCinema(string cinemaName, string userName)
@@ -44,64 +50,85 @@ namespace MoreMovies.Services
             await db.SaveChangesAsync();
         }
 
-        public void Add(CinemaProjectionInputDto model)
+        public async Task<bool> Add(CinemaProjectionInputDto model, string userId)
         {
-
-            
-
-            var hall = this.db.CinemaHalls.FirstOrDefault(x => x.Name == model.CinemaHallName);
-            if (hall == null)
+            var cinema = await db.Cinemas.FirstOrDefaultAsync(x =>
+                x.Name == model.CinemaName && x.UserId == userId);
+            if (cinema == null)
             {
-                this.db.CinemaHalls.Add(new CinemaHall
-                {
-                    Name = model.CinemaHallName,
-                });
-
-                this.db.SaveChanges();
-
-                hall = this.db.CinemaHalls.FirstOrDefault(x => x.Name == model.CinemaHallName);
+                return false;
             }
 
-            var cinema = this.db.Cinemas.Where(x => x.Name == model.CinemaName).FirstOrDefault();
+            var hall = await db.CinemaHalls.FirstOrDefaultAsync(x => x.Name == model.CinemaHallName)
+                ?? new CinemaHall { Name = model.CinemaHallName };
 
             this.db.CinemaPojections.Add(new CinemaPojection
             {
                 Time = model.Time,
                 MovieName = model.MovieName,
                 ProjectionTime = model.ProjectionTime,
-                CinemaHallId = hall.Id,
                 CinemaHall = hall,
-                CinemaId = cinema.Id
+                CinemaId = cinema.Id,
+                SeatRows = model.SeatRows,
+                SeatsPerRow = model.SeatsPerRow
             });
 
-            this.db.SaveChanges();
+            await this.db.SaveChangesAsync();
+            return true;
         }
 
-        public void Delete(int id)
+        /// <summary>Cancel an owned screening and clear only its unconfirmed holds.</summary>
+        public async Task<bool> CancelAsync(int id, string userId)
         {
-            var cinemaProjection = this.db.CinemaPojections.Find(id);
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var screening = await db.LockScreeningAsync(id);
+            if (screening is null || !await db.Cinemas.AnyAsync(cinema =>
+                    cinema.Id == screening.CinemaId && cinema.UserId == userId))
+            {
+                return false;
+            }
 
-            this.db.CinemaPojections.Remove(cinemaProjection);
+            if (screening.CancelledAt.HasValue)
+            {
+                return true;
+            }
+
+            var cancelledAt = clock.GetUtcNow();
+            await db.CinemaPojections.Where(projection => projection.Id == id)
+                .ExecuteUpdateAsync(update => update.SetProperty(projection => projection.CancelledAt, cancelledAt));
+            await db.ScreeningSeatHolds
+                .Where(hold => hold.ScreeningId == id && hold.ConfirmedAt == null)
+                .ExecuteDeleteAsync();
+            await transaction.CommitAsync();
+            return true;
         }
 
+        /// <summary>List distinct cinema names in alphabetical order.</summary>
         public List<string> GetCinemaNames()
         {
-            return this.db.Cinemas.Select(x => x.Name).ToList();
+            return db.Cinemas.Select(x => x.Name).Distinct().OrderBy(name => name).ToList();
         }
 
         
 
-        public ICollection<CinemaProjectionOutputDto> GetAll(string cinemaName)
+        /// <summary>List showtimes and indicate which ones the viewer owns.</summary>
+        public ICollection<CinemaProjectionOutputDto> GetAll(string cinemaName, string userId = null)
         {
 
-            if (!string.IsNullOrEmpty(cinemaName))
+            if (string.IsNullOrEmpty(cinemaName))
             {
                 cinemaName = this.db.Cinemas.FirstOrDefault()?.Name;
             }
             return this.db.CinemaPojections
                 .Where(x => x.Cinema.Name == cinemaName)
+                .OrderBy(x => x.ProjectionTime)
+                .ThenBy(x => x.Time)
                 .Select(x => new CinemaProjectionOutputDto
             {
+                Id = x.Id,
+                CanManage = userId != null && x.Cinema.UserId == userId,
+                Cancelled = x.CancelledAt.HasValue,
+                HasSeatPlan = x.SeatRows > 0 && x.SeatsPerRow > 0,
                 MovieName = x.MovieName,
                 ProjectionTime = x.ProjectionTime,
                 CinemaHall = x.CinemaHall,

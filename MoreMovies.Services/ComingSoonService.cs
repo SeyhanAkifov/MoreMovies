@@ -36,6 +36,10 @@ namespace MoreMovies.Services
         public async Task Delete(int id)
         {
             var comingSoon = await this.db.ComingSoons.FindAsync(id);
+            if (comingSoon is null)
+            {
+                return;
+            }
 
             this.db.ComingSoons.Remove(comingSoon);
 
@@ -55,7 +59,7 @@ namespace MoreMovies.Services
         {
             var comingSoon = await this.db.ComingSoons
                 .OrderByDescending(x => x.AddedOn)
-                .Take(2)
+                .Take(3)
                  .Select(x => GetComingSoonOutputDto(x))
                  .ToArrayAsync();
 
@@ -65,10 +69,7 @@ namespace MoreMovies.Services
         public async Task<ComingSoonOutputDto> GetWithId(int id)
         {
             var comingSoon = await this.db.ComingSoons.FindAsync(id);
-
-            var result = GetComingSoonOutputDto(comingSoon);
-
-            return result;
+            return comingSoon is null ? null : GetComingSoonOutputDto(comingSoon);
         }
 
         private static ComingSoonOutputDto GetComingSoonOutputDto(ComingSoon comingSoon)

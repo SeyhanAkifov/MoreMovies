@@ -1,4 +1,3 @@
-﻿using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using MoreMovies.Services.Dto.Input;
@@ -11,20 +10,18 @@ namespace MoreMovie.Web.Tests.Controller
 {
     public class ComingSoonControllerTests
     {
-        private readonly Mock<IMapper> mapper;
         private readonly Mock<IComingSoonService> service;
         private readonly ComingSoonController controller;
         
         public ComingSoonControllerTests()
         {
-            this.mapper = new Mock<IMapper>();
             this.service = new Mock<IComingSoonService>();
-            this.controller = new ComingSoonController(this.service.Object, this.mapper.Object);
+            this.controller = new ComingSoonController(this.service.Object);
 
         }
 
         [Fact]
-        public async void ReturnViewAll()
+        public async Task ReturnViewAll()
         {
             IActionResult result = await controller.All();
 
@@ -40,7 +37,7 @@ namespace MoreMovie.Web.Tests.Controller
         }
 
         [Fact]
-        public async void ReturnViewInvalidmodelState()
+        public async Task ReturnViewInvalidmodelState()
         {
             controller.ModelState.AddModelError("x", "Test Error");
 
@@ -101,7 +98,7 @@ namespace MoreMovie.Web.Tests.Controller
         }
         
         [Fact]
-        public async void ReturnBadRequest()
+        public async Task ReturnBadRequest()
         {
             IActionResult result = await controller.Details(0);
 

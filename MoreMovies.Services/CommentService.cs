@@ -22,14 +22,17 @@ namespace MoreMovies.Services
 
         public async Task<Comment> AddComment(AddCommentInputModel model)
         {
-            //DateTime.ParseExact(DateTime.UtcNow.ToString(), "g", CultureInfo.InvariantCulture, DateTimeStyles.None), 
             var comment = new Comment
             {
                 Description = model.Description,
                 UserEmail = model.UserId
             };
 
-            db.Comments.Add(comment);
+            db.MovieComments.Add(new MovieComment
+            {
+                MovieId = model.MovieId,
+                Comment = comment
+            });
 
             await db.SaveChangesAsync();
 
@@ -55,11 +58,6 @@ namespace MoreMovies.Services
                 .ToList();
 
             return d;
-        }
-
-        public Task Delete()
-        {
-            throw new NotImplementedException();
         }
     }
 }

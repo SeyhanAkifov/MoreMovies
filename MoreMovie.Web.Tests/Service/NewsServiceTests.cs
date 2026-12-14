@@ -4,6 +4,7 @@ using MoreMovies.Services;
 using MoreMovies.Services.Interfaces;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace MoreMovie.Web.Tests.Service
@@ -11,7 +12,7 @@ namespace MoreMovie.Web.Tests.Service
     public class NewsServiceTests
     {
         [Fact]
-        public static async void Test()
+        public static async Task Test()
         {
             //Arrange
             var newsService = GetNewsService();
@@ -46,7 +47,7 @@ namespace MoreMovie.Web.Tests.Service
         }
 
         [Fact]
-        public void AllNewsShouldReturnCorrectCount()
+        public async Task AllNewsShouldReturnCorrectCount()
         {
             var data = DatabaseMock.Instance;
 
@@ -62,14 +63,13 @@ namespace MoreMovie.Web.Tests.Service
 
             var newsService = new NewsService(data);
 
-            var result = newsService.GetAllNews();
+            var result = await newsService.GetAllNews();
 
-
-            Assert.Equal(1, result.Result.Count);
+            Assert.Single(result);
         }
 
         [Fact]
-        public void GetNewsWithIdShouldReturnCorrectNews()
+        public async Task GetNewsWithIdShouldReturnCorrectNews()
         {
             var data = DatabaseMock.Instance;
 
@@ -85,28 +85,32 @@ namespace MoreMovie.Web.Tests.Service
 
             var newsService = new NewsService(data);
 
-            var result = newsService.GetNewsWithId(1);
+            var result = await newsService.GetNewsWithId(1);
 
-            Assert.Equal("Test", result.Result.Title);
-            Assert.Equal("Test", result.Result.Description);
-            Assert.Equal(1, result.Result.Id);
+            Assert.Equal("Test", result.Title);
+            Assert.Equal("Test", result.Description);
+            Assert.Equal(1, result.Id);
 
         }
 
         [Fact]
-        public void GetAllNewsShouldReturnCorrectCount()
+        public async Task GetAllNewsShouldReturnCorrectCount()
         {
             var data = DatabaseMock.Instance;
 
-            data.News.AddRange(Enumerable.Range(0, 10).Select(i => new News()));
+            data.News.AddRange(Enumerable.Range(0, 10).Select(i => new News
+            {
+                Title = $"Test news {i}",
+                Description = "Test news description",
+            }));
 
             data.SaveChanges();
 
             var newsService = new NewsService(data);
 
-            var result = newsService.GetAllNews();
+            var result = await newsService.GetAllNews();
 
-            Assert.Equal(10, result.Result.Count);
+            Assert.Equal(10, result.Count);
         }
     }
 }

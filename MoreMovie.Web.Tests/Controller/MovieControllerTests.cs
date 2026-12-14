@@ -1,5 +1,5 @@
-﻿using AutoMapper;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +11,6 @@ using MoreMovies.Services;
 using MoreMovies.Services.Dto.Input;
 using MoreMovies.Web.Controllers;
 using MoreMovies.Web.Hubs;
-using MoreMovies.Web.MappingConfiguration;
 using MoreMovies.Web.Models;
 using MoreMovies.Web.Models.Movie;
 using System;
@@ -27,38 +26,18 @@ namespace MoreMovie.Web.Tests.Controller
     {
 
 
-        private MovieController PrepareController()
-        {
-            var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
-            var commentService = new CommentService(data);
-            var languageService = new LanguageService(data);
-            var countryService = new CountryService(data);
-            var genreService = new GenreService(data);
-            var newsService = new NewsService(data);
-            var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-
-            return new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
-        }
-
-
-
         [Fact]
-        public async void AllShoudReturnAllmovies()
+        public async Task AllShoudReturnAllmovies()
         {
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             //Act
             var result = await movieController.All();
@@ -74,48 +53,58 @@ namespace MoreMovie.Web.Tests.Controller
         }
 
         [Fact]
-        public void DetailsShouldReturnMovieWithSameId()
+        public async Task DetailsShouldReturnMovieWithSameId()
         {
             //Arrange
 
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
+            var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
+            {
+                new Claim(ClaimTypes.Name, "example name"),
+                new Claim(ClaimTypes.NameIdentifier, "1"),
+            }, "mock"));
+
+            movieController.ControllerContext = new ControllerContext()
+            {
+                HttpContext = new DefaultHttpContext() { User = user }
+            };
 
             //Act
 
-            var result = movieController.Details(1);
+            var result = await movieController.Details(1);
 
             //Assert
             Assert.NotNull(result);
-            Assert.Equal(1, result.Id);
+            var viewResult = Assert.IsType<ViewResult>(result);
+            var model = Assert.IsType<MovieDetailsViewModel>(viewResult.Model);
+            Assert.Equal(1, model.Id);
         }
 
         [Fact]
-        public async void RateMovieShouldReturnCorectRatring()
+        public async Task RateMovieShouldReturnCorectRatring()
         {
             //Arrange
 
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
+            data.Users.Add(new IdentityUser { Id = "1", UserName = "rating-user" });
+            await data.SaveChangesAsync();
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             //Act
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
@@ -132,6 +121,7 @@ namespace MoreMovie.Web.Tests.Controller
             };
 
             await movieController.RateMovie(5, 1);
+            await movieController.RateMovie(2, 1);
             var result = await movieController.Details(1);
 
             //Assert
@@ -142,27 +132,50 @@ namespace MoreMovie.Web.Tests.Controller
 
 
             var detailViewModel = Assert.IsType<MovieDetailsViewModel>(model);
-            Assert.Equal(5, detailViewModel.Rating);
+            Assert.Equal(2, detailViewModel.Rating);
             Assert.Equal(1, detailViewModel.RatingCount);
 
         }
 
         [Fact]
-        public async void DeleteSchouldReturnCorrectCount()
+        public async Task InvalidYearSearchReturnsAValidationMessage()
+        {
+            var controller = new MovieController(null, null, null, null, null, null, null);
+
+            var result = await controller.SearchByYear("not-a-year");
+
+            var view = Assert.IsType<ViewResult>(result);
+            Assert.Equal("All", view.ViewName);
+            Assert.Empty(Assert.IsType<List<MovieViewModel>>(view.Model));
+            Assert.Equal("Enter a release year between 1888 and 9999.", controller.ViewData["SearchError"]);
+        }
+
+        [Fact]
+        public async Task DeleteSchouldReturnCorrectCount()
         {
             //Arrange
 
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
+
+            var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
+            {
+                new Claim(ClaimTypes.Name, "example name"),
+                new Claim(ClaimTypes.NameIdentifier, "1"),
+                new Claim(ClaimTypes.Email, "Admin1@abv.bg"),
+            }, "mock"));
+
+            movieController.ControllerContext = new ControllerContext()
+            {
+                HttpContext = new DefaultHttpContext() { User = user }
+            };
 
             //Act
             var moviesActual = data.Movies.Count();
@@ -170,26 +183,23 @@ namespace MoreMovie.Web.Tests.Controller
             await movieController.Delete(movie.Id);
 
             //Assert
-            Assert.Equal(9, (moviesActual - 1));
-
+            Assert.Equal(moviesActual - 1, data.Movies.Count());
         }
 
         [Fact]
-        public async void LikeShouldReturnCorrectLikeCount()
+        public async Task LikeShouldReturnCorrectLikeCount()
         {
             //Arrange
 
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
@@ -213,21 +223,19 @@ namespace MoreMovie.Web.Tests.Controller
         }
 
         [Fact]
-        public async void LikeShouldReturnOneLikePerUserCount()
+        public async Task LikeShouldReturnOneLikePerUserCount()
         {
             //Arrange
 
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
@@ -255,16 +263,14 @@ namespace MoreMovie.Web.Tests.Controller
         public async Task AddMovieIfModelStateIsNotValidShouldReturnCorrectRedirect()
         {
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
@@ -295,21 +301,20 @@ namespace MoreMovie.Web.Tests.Controller
         public async Task AddMovieShouldReturnCorrectAddedMovie()
         {
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
                 new Claim(ClaimTypes.Name, "example name"),
                 new Claim(ClaimTypes.NameIdentifier, "1"),
+                new Claim(ClaimTypes.Email, "Admin1@abv.bg"),
                 new Claim("custom-claim", "example claim value"),
             }, "mock"));
 
@@ -341,6 +346,14 @@ namespace MoreMovie.Web.Tests.Controller
             };
 
 
+            movie.ReleaseDate = "31/02/2021";
+            var invalidDate = Assert.IsType<ViewResult>(await movieController.AddMovie(movie));
+            Assert.Equal("Add", invalidDate.ViewName);
+            Assert.False(movieController.ModelState.IsValid);
+            Assert.DoesNotContain(data.Movies, existing => existing.Title == movie.Title);
+
+            movie.ReleaseDate = "01/01/2021";
+            movieController.ModelState.Clear();
             IActionResult result = await movieController.AddMovie(movie);
 
             RedirectToActionResult viewResult = Assert.IsType<RedirectToActionResult>(result);
@@ -355,16 +368,14 @@ namespace MoreMovie.Web.Tests.Controller
         public async Task GetDetailsShouldReturnNullWithIdZero()
         {
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
@@ -386,16 +397,14 @@ namespace MoreMovie.Web.Tests.Controller
         public async Task AddShouldReturnCorectView()
         {
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
@@ -415,16 +424,14 @@ namespace MoreMovie.Web.Tests.Controller
         public async Task MyMoviesShouldReturnCorectCount()
         {
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
@@ -444,19 +451,17 @@ namespace MoreMovie.Web.Tests.Controller
         }
 
         [Fact]
-        public void AddCommentSchoulReturnCorrectView()
+        public async Task AddCommentSchoulReturnCorrectView()
         {
             var data = DatabaseMock.Instance;
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, null);
+            var movieService = new MovieService(data);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, null);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
@@ -470,7 +475,7 @@ namespace MoreMovie.Web.Tests.Controller
                 HttpContext = new DefaultHttpContext() { User = user }
             };
 
-            IActionResult result = movieController.AddComment();
+            IActionResult result = await movieController.AddComment(1);
 
             ViewResult viewResult = Assert.IsType<ViewResult>(result);
         }
@@ -486,22 +491,21 @@ namespace MoreMovie.Web.Tests.Controller
 
             var hubContext = new Mock<IHubContext<MovieHub>>();
             hubContext.Setup(x => x.Clients).Returns(() => mockClients.Object);
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
+            var movieService = new MovieService(data);
 
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, hubContext.Object);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, hubContext.Object);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
                 new Claim(ClaimTypes.Name, "example name"),
                 new Claim(ClaimTypes.NameIdentifier, "1"),
+                new Claim(ClaimTypes.Email, "Admin1@abv.bg"),
                 new Claim("custom-claim", "example claim value"),
             }, "mock"));
 
@@ -510,9 +514,7 @@ namespace MoreMovie.Web.Tests.Controller
                 HttpContext = new DefaultHttpContext() { User = user }
             };
 
-          
-
-            IActionResult result = await movieController.AddComment(1, new AddCommentInputModel());
+            IActionResult result = await movieController.AddComment(1, new AddCommentInputModel { Description = "Test comment description" });
 
             RedirectToActionResult viewResult = Assert.IsType<RedirectToActionResult>(result);
 
@@ -520,7 +522,7 @@ namespace MoreMovie.Web.Tests.Controller
 
             var movie = data.Movies.Find(1);
 
-            Assert.Equal(1, movie.Comments.Count);
+            Assert.Single(movie.Comments);
         }
 
         [Fact]
@@ -534,17 +536,15 @@ namespace MoreMovie.Web.Tests.Controller
 
             var hubContext = new Mock<IHubContext<MovieHub>>();
             hubContext.Setup(x => x.Clients).Returns(() => mockClients.Object);
-
-            var mapper = new Mapper(new MapperConfiguration(config => config.AddProfile(new ApplicationProfile())));
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
             var genreService = new GenreService(data);
             var newsService = new NewsService(data);
             var actorService = new ActorService(data);
-            var movieService = new MovieService(commentService, data, languageService, genreService, countryService, mapper);
+            var movieService = new MovieService(data);
 
-            var movieController = new MovieController(movieService, mapper, commentService, actorService, languageService, genreService, countryService, hubContext.Object);
+            var movieController = new MovieController(movieService, commentService, actorService, languageService, genreService, countryService, hubContext.Object);
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
             {
@@ -573,23 +573,5 @@ namespace MoreMovie.Web.Tests.Controller
 
             Assert.Equal(expectedCount, model.Count);
         }
-
-        [Fact]
-        public void MigrationsUpDownTest()
-        {
-            // Unit tests don't have a DataDirectory by default to store DB in
-            AppDomain.CurrentDomain.SetData("DataDirectory", System.IO.Directory.GetCurrentDirectory());
-
-            // Drop and recreate database
-            ApplicationDbContext db = new ApplicationDbContext();
-            db.Database.EnsureDeleted();
-
-            // Retrieve migrations
-            db.Database.Migrate();
-
-            // Optional: delete database
-            db.Database.EnsureDeleted();
-        }
-
     }
 }

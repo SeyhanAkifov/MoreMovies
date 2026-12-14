@@ -1,6 +1,8 @@
-﻿using AutoMapper;
+using System.Linq;
+using MoreMovies.Web.MappingConfiguration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MoreMovies.Models;
 using MoreMovies.Services.Dto.Input;
 using MoreMovies.Services.Dto.Output;
 using MoreMovies.Services.Interfaces;
@@ -13,21 +15,19 @@ namespace MoreMovies.Web.Controllers
     public class ComingSoonController : Controller
     {
         private readonly IComingSoonService comingSoonService;
-        private readonly IMapper mapper;
 
-        public ComingSoonController(IComingSoonService comingSoonService, IMapper mapper)
+        public ComingSoonController(IComingSoonService comingSoonService)
         {
             this.comingSoonService = comingSoonService;
-            this.mapper = mapper;
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = RoleNames.Admin)]
         public IActionResult Add()
         {
             return View(new ComingSoonAddModel());
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = RoleNames.Admin)]
         [HttpPost]
         public async Task<IActionResult> Add(ComingSoonAddModel model)
         {
@@ -46,7 +46,7 @@ namespace MoreMovies.Web.Controllers
         {
             var comingSoon = await this.comingSoonService.GetAll();
 
-            var comingSoonResult = mapper.Map<ICollection<ComingSoonOutputDto>, ICollection<ComingSoonViewModel>>(comingSoon);
+            var comingSoonResult = (comingSoon ?? System.Array.Empty<ComingSoonOutputDto>()).Select(ViewModelMappings.ToViewModel).ToList();
 
             return this.View(comingSoonResult);
         }
@@ -60,7 +60,12 @@ namespace MoreMovies.Web.Controllers
             }
 
             var comingSoon = await this.comingSoonService.GetWithId(id);
-            var comingSoonResult = mapper.Map<ComingSoonOutputDto, ComingSoonViewModel>(comingSoon);
+            if (comingSoon is null)
+            {
+                return NotFound();
+            }
+
+            var comingSoonResult = comingSoon.ToViewModel();
 
             return this.View(comingSoonResult);
         }

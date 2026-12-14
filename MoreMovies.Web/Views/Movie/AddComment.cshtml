@@ -1,21 +1,19 @@
-﻿@model AddCommentInputModel
+@model AddCommentInputModel
 
 @{
     ViewData["Title"] = "Add Comment";
+    ViewData["CancelUrl"] = Url.Action("Details", "Movie", new { id = Model.MovieId });
+    var movieTitle = ViewBag.MovieTitle as string;
 }
-<article class="admin-main-item" id="add-comment">
-    <h1>ADD COMMENT</h1>
 
-    <form class="text-center border border-light p-5" asp-controller="Movie" asp-action="AddComment" method="post">
-        <div class="form-group">
-            <label asp-for="Description">Description</label>
-            <input asp-for="Description" type="text" class="form-control" placeholder="Description" name="description" value="">
-            <input id="user" type="hidden" class="form-control" placeholder="User" name="user" value="@Model.UserId">
-            <input id="MovieId" type="hidden" class="form-control" placeholder="MovieId" name="MovieId" value="@Model.MovieId">
-            <span asp-validation-for="Description" class="m-md-0 text-danger"></span>
-        </div>
-        <div class="admin-main-item-footer">
-            <button id="submitComment" type="submit" class="btn btn-primary" value="submit">Add comment</button>
-        </div>
-    </form>
-</article>
+<div class="max-w-2xl mx-auto bg-gray-800 rounded-lg shadow-lg p-6 md:p-8">
+    <div class="mb-6">
+        <h1 class="text-2xl font-bold text-red-500">Add Comment</h1>
+        @if (!string.IsNullOrEmpty(movieTitle))
+        {
+            <p class="text-gray-400 mt-1">for <span class="text-gray-200">@movieTitle</span></p>
+        }
+    </div>
+
+    <partial name="_CommentForm" model="Model" view-data="ViewData" />
+</div>
