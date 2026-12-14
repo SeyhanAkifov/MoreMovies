@@ -1,0 +1,20 @@
+name: .NET
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore MoreMovies.sln
+      - name: Build
+        run: dotnet build MoreMovies.sln --no-restore --configuration Release
+      - name: Test
+        run: dotnet test MoreMovie.Web.Tests --no-build --configuration Release

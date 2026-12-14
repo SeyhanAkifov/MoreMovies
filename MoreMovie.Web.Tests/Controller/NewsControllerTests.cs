@@ -41,7 +41,7 @@ namespace MoreMovie.Web.Tests.Controller
 
             var allNews = data.News.ToList();
 
-            Assert.Equal(allNews.Count, 1);
+            Assert.Single(allNews);
 
         }
 
@@ -73,7 +73,7 @@ namespace MoreMovie.Web.Tests.Controller
 
             var allNews = data.News.ToList();
 
-            Assert.Equal(allNews.Count, 1);
+            Assert.Single(allNews);
 
         }
 
@@ -105,7 +105,7 @@ namespace MoreMovie.Web.Tests.Controller
 
             var allNews = data.News.ToList();
 
-            Assert.Equal(allNews.Count, 2);
+            Assert.Equal(2, allNews.Count);
 
         }
 

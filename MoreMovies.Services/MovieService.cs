@@ -59,6 +59,10 @@ namespace MoreMovies.Services
         public async Task DeleteMovie(int id)
         {
             var movie = await this.db.Movies.FindAsync(id);
+            if (movie is null)
+            {
+                return;
+            }
 
             db.Movies.Remove(movie);
 
@@ -68,6 +72,10 @@ namespace MoreMovies.Services
         public async Task EditMovieWithId(int id, EditMovieInputModel model)
         {
             var movie = await this.db.Movies.FindAsync(id);
+            if (movie is null)
+            {
+                return;
+            }
 
             movie.Title = model.Title;
             movie.HomePage = model.HomePage;
@@ -80,6 +88,10 @@ namespace MoreMovies.Services
         public async Task LikeMovie(int id, string userId)
         {
             var movie = await db.Movies.FindAsync(id);
+            if (movie is null)
+            {
+                return;
+            }
             
             movie.Likes++;
 
@@ -91,11 +103,18 @@ namespace MoreMovies.Services
         public async Task DisLikeMovie(int id, string userId)
         {
             var movie = await db.Movies.FindAsync(id);
-
-            movie.Likes--;
+            if (movie is null)
+            {
+                return;
+            }
 
             var usermovie = await db.UserMovies.FirstOrDefaultAsync(x => x.MovieId == movie.Id && x.UserId == userId);
+            if (usermovie is null)
+            {
+                return;
+            }
 
+            movie.Likes--;
             this.db.UserMovies.Remove(usermovie);
 
             await db.SaveChangesAsync();
@@ -211,38 +230,59 @@ namespace MoreMovies.Services
             return movies;
         }
 
-        public async Task<ICollection<MovieOutputDto>> SearchMovieByYear(string year)
+        public async Task<ICollection<MovieOutputDto>> SearchMovieByYear(int year)
         {
             ICollection<MovieOutputDto> movies = await db.Movies
-                .Where(x => x.ReleaseDate.Year == int.Parse(year))
+                .Where(x => x.ReleaseDate.Year == year)
                 .Select(MovieProjection)
                 .ToArrayAsync();
 
             return movies;
         }
 
-        public async Task<bool> RateMovie(int rating, int movieId)
+        public async Task<bool> RateMovie(int rating, int movieId, string userId)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(rating, 1);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(rating, 5);
+            ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
             if (db.Database.IsRelational())
             {
-                var updated = await db.Movies.Where(movie => movie.Id == movieId)
-                    .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(movie => movie.Rating, movie => movie.Rating + rating)
-                        .SetProperty(movie => movie.RatingCount, movie => movie.RatingCount + 1));
-                return updated > 0;
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                if (await db.LockMovieAsync(movieId) is null)
+                {
+                    return false;
+                }
+
+                var result = await RecordRatingAsync(rating, movieId, userId);
+                await transaction.CommitAsync();
+                return result;
             }
 
+            return await RecordRatingAsync(rating, movieId, userId);
+        }
+
+        /// <summary>Add a first rating or replace this user's prior value.</summary>
+        private async Task<bool> RecordRatingAsync(int rating, int movieId, string userId)
+        {
             var movie = await db.Movies.FindAsync(movieId);
             if (movie is null)
             {
                 return false;
             }
 
-            movie.Rating += rating;
-            movie.RatingCount++;
+            var existing = await db.MovieRatings.FindAsync(movieId, userId);
+            if (existing is null)
+            {
+                db.MovieRatings.Add(new MovieRating { MovieId = movieId, UserId = userId, Value = rating });
+                movie.Rating += rating;
+                movie.RatingCount++;
+            }
+            else
+            {
+                movie.Rating += rating - existing.Value;
+                existing.Value = rating;
+            }
 
             await db.SaveChangesAsync();
             return true;

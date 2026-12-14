@@ -46,6 +46,8 @@ namespace MoreMovies.Models
 
         public int RatingCount { get; set; }
 
+        public virtual ICollection<MovieRating> UserRatings { get; set; } = new HashSet<MovieRating>();
+
         [Required]
         [Url]
         public string ImageUrl { get; set; }

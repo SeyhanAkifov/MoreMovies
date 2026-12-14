@@ -60,7 +60,7 @@
         <form asp-controller="Movie" asp-action="SearchByYear" method="get" class="flex flex-col gap-2">
             <label for="year-search" class="text-gray-300 text-sm">Release year</label>
             <div class="flex gap-2">
-                <input type="text" name="year" id="year-search" placeholder="Enter year"
+                <input type="number" name="year" id="year-search" min="1888" max="9999" step="1" inputmode="numeric" placeholder="Enter year"
                        class="min-w-0 flex-1 px-3 py-2 rounded bg-gray-900 border border-gray-700 text-white" />
                 <button type="submit" class="discover-search-button">Search</button>
             </div>

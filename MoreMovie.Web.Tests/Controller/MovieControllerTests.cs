@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -94,6 +95,8 @@ namespace MoreMovie.Web.Tests.Controller
             //Arrange
 
             var data = DatabaseMock.Instance;
+            data.Users.Add(new IdentityUser { Id = "1", UserName = "rating-user" });
+            await data.SaveChangesAsync();
             var commentService = new CommentService(data);
             var languageService = new LanguageService(data);
             var countryService = new CountryService(data);
@@ -118,6 +121,7 @@ namespace MoreMovie.Web.Tests.Controller
             };
 
             await movieController.RateMovie(5, 1);
+            await movieController.RateMovie(2, 1);
             var result = await movieController.Details(1);
 
             //Assert
@@ -128,9 +132,22 @@ namespace MoreMovie.Web.Tests.Controller
 
 
             var detailViewModel = Assert.IsType<MovieDetailsViewModel>(model);
-            Assert.Equal(5, detailViewModel.Rating);
+            Assert.Equal(2, detailViewModel.Rating);
             Assert.Equal(1, detailViewModel.RatingCount);
 
+        }
+
+        [Fact]
+        public async Task InvalidYearSearchReturnsAValidationMessage()
+        {
+            var controller = new MovieController(null, null, null, null, null, null, null);
+
+            var result = await controller.SearchByYear("not-a-year");
+
+            var view = Assert.IsType<ViewResult>(result);
+            Assert.Equal("All", view.ViewName);
+            Assert.Empty(Assert.IsType<List<MovieViewModel>>(view.Model));
+            Assert.Equal("Enter a release year between 1888 and 9999.", controller.ViewData["SearchError"]);
         }
 
         [Fact]
@@ -505,7 +522,7 @@ namespace MoreMovie.Web.Tests.Controller
 
             var movie = data.Movies.Find(1);
 
-            Assert.Equal(1, movie.Comments.Count);
+            Assert.Single(movie.Comments);
         }
 
         [Fact]

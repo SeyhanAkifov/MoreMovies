@@ -75,7 +75,9 @@ app.MapControllerRoute("default", "{controller=Home}/{action=Index}");
 app.MapRazorPages();
 app.MapHub<MovieHub>("/moviehub");
 
-await app.PrepareDatabaseAsync(app.Environment);
+var migrateDatabaseOnStartup = builder.Configuration.GetValue(
+    "Database:MigrateOnStartup", builder.Environment.IsDevelopment());
+await app.PrepareDatabaseAsync(app.Environment, migrateDatabaseOnStartup);
 await app.RunAsync();
 
 public partial class Program

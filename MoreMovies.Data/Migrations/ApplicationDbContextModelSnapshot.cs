@@ -435,6 +435,26 @@ namespace MoreMovies.Data.Migrations
                     b.ToTable("Languages");
                 });
 
+            modelBuilder.Entity("MoreMovies.Models.MovieRating", b =>
+                {
+                    b.Property<int>("MovieId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("int");
+
+                    b.HasKey("MovieId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("MovieRatings");
+                });
+
             modelBuilder.Entity("MoreMovies.Models.Movie", b =>
                 {
                     b.Property<int>("Id")
@@ -498,6 +518,21 @@ namespace MoreMovies.Data.Migrations
                     b.HasIndex("MovieId");
 
                     b.ToTable("MovieActors");
+                });
+
+            modelBuilder.Entity("MoreMovies.Models.MovieRating", b =>
+                {
+                    b.HasOne("MoreMovies.Models.Movie", null)
+                        .WithMany("UserRatings")
+                        .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MoreMovies.Models.MovieComment", b =>
@@ -851,6 +886,7 @@ namespace MoreMovies.Data.Migrations
                     b.Navigation("Genre");
 
                     b.Navigation("Language");
+                    b.Navigation("UserRatings");
                 });
 #pragma warning restore 612, 618
         }

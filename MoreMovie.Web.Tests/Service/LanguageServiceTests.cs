@@ -28,7 +28,7 @@ namespace MoreMovie.Web.Tests.Service
 
             //Assert
             Assert.NotNull(result);
-            Assert.Equal(1, result.Count);
+            Assert.Single(result);
 
 
         }

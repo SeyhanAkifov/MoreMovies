@@ -1,0 +1,19 @@
+@{
+    ViewData["Title"] = "My Account";
+}
+
+<div class="max-w-3xl mx-auto p-4 md:p-8">
+    <h1 class="text-2xl font-bold text-red-500 mb-6">My Account</h1>
+
+    <section class="bg-gray-800 rounded-lg shadow p-6 space-y-4">
+        <div>
+            <h2 class="text-sm text-gray-400">Signed in as</h2>
+            <p class="text-white font-semibold break-all">@User.Identity?.Name</p>
+        </div>
+        <nav class="flex flex-wrap gap-4" aria-label="Account links">
+            <a asp-controller="Movie" asp-action="MyMovies" class="text-red-400 hover:underline">My movies</a>
+            <a asp-controller="Movie" asp-action="MyLiked" class="text-red-400 hover:underline">Liked movies</a>
+            <a asp-controller="User" asp-action="Become" class="text-red-400 hover:underline">Become a manager</a>
+        </nav>
+    </section>
+</div>

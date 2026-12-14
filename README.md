@@ -51,7 +51,7 @@ Open the local address printed by `dotnet run`. During Development, MoreMovies s
 
 ## Database and migrations
 
-For relational database providers, the application applies pending EF Core migrations during startup. Ensure the database connection is configured and the application identity has the required schema permissions. Lookup data such as genres, languages, and countries is ensured in every environment; demo accounts and sample content are seeded only in Development.
+For relational databases, pending EF Core migrations run at startup when `Database:MigrateOnStartup` is enabled. This setting defaults to `true` in Development and `false` in other environments. In production, apply migrations during deployment with the command below; enable startup migration only when it is intentional for the deployment. Ensure the database connection is configured and the application identity has the required schema permissions. Lookup data such as genres, languages, and countries is ensured in every environment; demo accounts and sample content are seeded only in Development.
 
 To apply migrations manually before starting the application, install or update the matching EF Core CLI tool and run:
 
@@ -80,7 +80,11 @@ Run the test suite from the repository root:
 dotnet test .\MoreMovie.Web.Tests\MoreMovie.Web.Tests.csproj --configuration Release
 ```
 
-The SQL Server seat-reservation integration tests run when `MOREMOVIES_SQL_TEST_CONNECTION` points to a SQL Server account that can create and drop isolated test databases. Without that variable, those SQL integration tests are skipped; the remaining tests still run.
+The SQL Server seat-reservation and per-user rating integration tests run when `MOREMOVIES_SQL_TEST_CONNECTION` points to a SQL Server account that can create and drop isolated test databases. Without that variable, those SQL integration tests are skipped; the remaining tests still run.
+
+## Continuous integration
+
+GitHub Actions runs on pushes and pull requests. The [`.github/workflows/dotnet.yml`](.github/workflows/dotnet.yml) workflow restores the solution, builds it in Release, and runs the test project.
 
 ## Notes
 

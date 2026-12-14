@@ -60,6 +60,11 @@ namespace MoreMovies.Web.Controllers
             }
 
             var comingSoon = await this.comingSoonService.GetWithId(id);
+            if (comingSoon is null)
+            {
+                return NotFound();
+            }
+
             var comingSoonResult = comingSoon.ToViewModel();
 
             return this.View(comingSoonResult);

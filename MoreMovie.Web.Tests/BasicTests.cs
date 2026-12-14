@@ -42,7 +42,10 @@ namespace MoreMovies.Web.Tests
         [InlineData("/Movie/Add")]
         [InlineData("/Movie/AddComment")]
         [InlineData("/Movie/All")]
+        [InlineData("/Movie/AllNewest")]
+        [InlineData("/Movie/TopCommented")]
         [InlineData("/Movie/AllTopCommented")]
+        [InlineData("/Movie/TopLiked")]
         [InlineData("/Movie/AllTopLiked")]
         [InlineData("/ComingSoon/All")]
         [InlineData("/News/All")]
@@ -58,6 +61,23 @@ namespace MoreMovies.Web.Tests
             response.EnsureSuccessStatusCode(); // Status Code 200-299
             Assert.Equal("text/html; charset=utf-8",
                 response.Content.Headers.ContentType.ToString());
+        }
+
+        [Theory]
+        [InlineData("/Movie/AllNewest", "Newest Movies")]
+        [InlineData("/Movie/TopCommented", "Most Commented Movies")]
+        [InlineData("/Movie/TopLiked", "Most Liked Movies")]
+        [InlineData("/Movie/AllTopCommented", "Most Commented Movies")]
+        [InlineData("/Movie/AllTopLiked", "Most Liked Movies")]
+        public async Task MovieListPagesShowTheirMatchingHeadings(string url, string expectedHeading)
+        {
+            using var client = _factory.CreateClient();
+
+            using var response = await client.GetAsync(url);
+            response.EnsureSuccessStatusCode();
+
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains(expectedHeading, html);
         }
 
         [Fact]
@@ -128,6 +148,23 @@ namespace MoreMovies.Web.Tests
             var moviePage = await details.Content.ReadAsStringAsync();
             Assert.Contains("main navigation", moviePage, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("camera=(), microphone=()", details.Headers.GetValues("Permissions-Policy"));
+
+            using var profile = await client.GetAsync("/User/Index");
+            Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
+            Assert.Contains("My Account", await profile.Content.ReadAsStringAsync());
+
+            using var becomeManager = await client.GetAsync("/User/Become");
+            Assert.Equal(HttpStatusCode.OK, becomeManager.StatusCode);
+            var managerPage = await becomeManager.Content.ReadAsStringAsync();
+            Assert.Contains("Become a Manager", managerPage);
+            var managerToken = Regex.Match(managerPage, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+            Assert.NotEmpty(managerToken);
+
+            using var managerResponse = await client.PostAsync("/User/Become", new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["__RequestVerificationToken"] = managerToken }));
+            Assert.Equal(HttpStatusCode.Redirect, managerResponse.StatusCode);
+            Assert.True(await users.IsInRoleAsync(await users.FindByEmailAsync(email), RoleNames.Manager));
+
             var logoutToken = Regex.Match(moviePage, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
             Assert.NotEmpty(logoutToken);
 
@@ -155,7 +192,7 @@ namespace MoreMovies.Web.Tests
             Assert.Equal(HttpStatusCode.OK, asyncResult.StatusCode);
             using var summary = JsonDocument.Parse(await asyncResult.Content.ReadAsStringAsync());
             Assert.Equal(4, summary.RootElement.GetProperty("average").GetInt32());
-            Assert.Equal(2, summary.RootElement.GetProperty("count").GetInt32());
+            Assert.Equal(1, summary.RootElement.GetProperty("count").GetInt32());
 
             using var admin = await client.GetAsync("/Administration/Index");
             Assert.Equal(HttpStatusCode.Redirect, admin.StatusCode);
